@@ -49,13 +49,10 @@ def fetch_cisa_kev():
     url = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
     try:
         response = requests.get(url, timeout=10)
-        response.raise_for_status() # Check for HTTP errors
+        response.raise_for_status()
         data = response.json()
         
-        # Extract the vulnerabilities list
         vulns = data.get('vulnerabilities', [])
-        
-        # Sort by date added (newest first). The dates are in YYYY-MM-DD format.
         vulns.sort(key=lambda x: x.get('dateAdded', ''), reverse=True)
         return vulns
     except Exception as e:
@@ -100,16 +97,14 @@ def main():
     # === TAB 2: CISA KEV CATALOG ===
     with tab2:
         st.subheader("Known Exploited Vulnerabilities")
-        st.write("This tab pulls directly from the official CISA KEV API, showing vulnerabilities actively being exploited in the wild.")
+        st.write("This tab pulls directly from the official CISA KEV API. Click the NVD link on any item to find the official vendor advisory and CVSS scores.")
         
         with st.spinner("Pulling KEV Database..."):
             kev_data = fetch_cisa_kev()
             
         if kev_data:
-            # Add a search bar to easily find CVEs or Vendors
             search_term = st.text_input("🔍 Search by CVE, Vendor, or Product:", "").lower()
             
-            # Filter the KEV list based on the search term
             filtered_kev = [
                 v for v in kev_data 
                 if search_term in v.get('cveID', '').lower() 
@@ -119,13 +114,30 @@ def main():
             
             st.write(f"Showing **{len(filtered_kev)}** vulnerabilities.")
             
-            # Display the top 50 results to keep the page fast
+            # Display the top 50 results
             for vuln in filtered_kev[:50]:
-                with st.expander(f"🚨 {vuln.get('cveID')} - {vuln.get('vendorProject')} {vuln.get('product')} (Added: {vuln.get('dateAdded')})"):
+                cve_id = vuln.get('cveID')
+                notes = vuln.get('notes')
+                
+                with st.expander(f"🚨 {cve_id} - {vuln.get('vendorProject')} {vuln.get('product')} (Added: {vuln.get('dateAdded')})"):
                     st.markdown(f"**Vulnerability Name:** {vuln.get('vulnerabilityName')}")
                     st.markdown(f"**Description:** {vuln.get('shortDescription')}")
                     st.markdown(f"**Required Action:** `{vuln.get('requiredAction')}`")
                     st.markdown(f"**Due Date:** {vuln.get('dueDate')}")
+                    
+                    # --- NEW: Vendor Links and Notes ---
+                    st.markdown("---") # Visual separator
+                    
+                    # Display CISA notes if they exist (often contains the patch link)
+                    if notes:
+                        # If the note is just a raw URL, format it nicely
+                        if notes.startswith("http"):
+                            st.markdown(f"**CISA Notes/Patch Link:** [🔗 Vendor Reference]({notes})")
+                        else:
+                            st.markdown(f"**CISA Notes:** {notes}")
+                    
+                    # Always provide the NVD pivot link
+                    st.markdown(f"**Deep Dive:** [🔍 View {cve_id} on NIST NVD (Advisories, CVSS, Tech Details)](https://nvd.nist.gov/vuln/detail/{cve_id})")
         else:
             st.warning("Could not load KEV catalog.")
 
